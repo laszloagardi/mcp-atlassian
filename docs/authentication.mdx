@@ -34,6 +34,33 @@ CONFLUENCE_USERNAME=your.email@company.com
 CONFLUENCE_API_TOKEN=your_api_token
 ```
 
+## Scoped API Token (Cloud)
+
+For enhanced security, you can use API tokens with specific scopes (read-only, etc.) via Atlassian's `api.atlassian.com` endpoint.
+
+<Steps>
+  <Step title="Create Scoped API Token">
+    Go to https://id.atlassian.com/manage-profile/security/api-tokens and create a token with desired scopes
+  </Step>
+  <Step title="Find Your Cloud ID">
+    Visit `https://your-company.atlassian.net/_edge/tenant_info` - the response contains your cloud ID
+  </Step>
+</Steps>
+
+**Environment variables:**
+```bash
+ATLASSIAN_CLOUD_ID=your-cloud-id-here
+JIRA_USERNAME=your.email@company.com
+JIRA_API_TOKEN=your_scoped_api_token
+
+CONFLUENCE_USERNAME=your.email@company.com
+CONFLUENCE_API_TOKEN=your_scoped_api_token
+```
+
+<Note>
+When `ATLASSIAN_CLOUD_ID` is set, `JIRA_URL` and `CONFLUENCE_URL` are not required - the server uses `api.atlassian.com` directly.
+</Note>
+
 ## Personal Access Token (Server/Data Center)
 
 For Server or Data Center deployments.

@@ -240,3 +240,78 @@ def test_from_env_without_client_cert():
         assert config.client_cert is None
         assert config.client_key is None
         assert config.client_key_password is None
+
+
+def test_from_env_with_cloud_id():
+    """Test loading config with scoped API token using ATLASSIAN_CLOUD_ID."""
+    with patch.dict(
+        os.environ,
+        {
+            "ATLASSIAN_CLOUD_ID": "test-cloud-id-12345",
+            "CONFLUENCE_USERNAME": "test@example.com",
+            "CONFLUENCE_API_TOKEN": "scoped_api_token",
+        },
+        clear=True,
+    ):
+        config = ConfluenceConfig.from_env()
+
+        assert config.cloud_id == "test-cloud-id-12345"
+        assert config.username == "test@example.com"
+        assert config.api_token == "scoped_api_token"
+        assert config.auth_type == "basic"
+        assert config.url is None  # URL not required with cloud_id
+
+
+def test_from_env_cloud_id_with_url():
+    """Test loading config with both cloud_id and URL (cloud_id takes precedence for endpoint)."""
+    with patch.dict(
+        os.environ,
+        {
+            "ATLASSIAN_CLOUD_ID": "test-cloud-id-12345",
+            "CONFLUENCE_URL": "https://test.atlassian.net/wiki",
+            "CONFLUENCE_USERNAME": "test@example.com",
+            "CONFLUENCE_API_TOKEN": "scoped_api_token",
+        },
+        clear=True,
+    ):
+        config = ConfluenceConfig.from_env()
+
+        assert config.cloud_id == "test-cloud-id-12345"
+        assert config.url == "https://test.atlassian.net/wiki"
+        assert config.auth_type == "basic"
+
+
+def test_is_cloud_with_cloud_id():
+    """Test that is_cloud returns True when cloud_id is set with basic auth."""
+    config = ConfluenceConfig(
+        url=None,
+        auth_type="basic",
+        username="test@example.com",
+        api_token="test_token",
+        cloud_id="test-cloud-id",
+    )
+    assert config.is_cloud is True
+
+    # Also test with URL set
+    config = ConfluenceConfig(
+        url="https://confluence.example.com",  # Server-like URL
+        auth_type="basic",
+        username="test@example.com",
+        api_token="test_token",
+        cloud_id="test-cloud-id",
+    )
+    assert config.is_cloud is True  # cloud_id makes it cloud
+
+
+def test_from_env_missing_url_and_cloud_id():
+    """Test that from_env raises ValueError when both URL and cloud_id are missing."""
+    original_env = os.environ.copy()
+    try:
+        os.environ.clear()
+        with pytest.raises(
+            ValueError, match="Missing required CONFLUENCE_URL environment variable"
+        ):
+            ConfluenceConfig.from_env()
+    finally:
+        os.environ.clear()
+        os.environ.update(original_env)

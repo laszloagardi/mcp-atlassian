@@ -295,3 +295,59 @@ def test_init_no_proxies(monkeypatch):
     )
     client = JiraClient(config=config)
     assert mock_session.proxies == {}
+
+
+def test_init_with_cloud_id():
+    """Test initializing the client with scoped API token using cloud_id."""
+    with (
+        patch("mcp_atlassian.jira.client.Jira") as mock_jira,
+        patch(
+            "mcp_atlassian.jira.client.configure_ssl_verification"
+        ) as mock_configure_ssl,
+    ):
+        config = JiraConfig(
+            url=None,  # URL not required with cloud_id
+            auth_type="basic",
+            username="test@example.com",
+            api_token="scoped_api_token",
+            cloud_id="test-cloud-id-12345",
+        )
+
+        client = JiraClient(config=config)
+
+        # Verify Jira was initialized with api.atlassian.com endpoint
+        mock_jira.assert_called_once_with(
+            url="https://api.atlassian.com/ex/jira/test-cloud-id-12345",
+            username="test@example.com",
+            password="scoped_api_token",
+            cloud=True,
+            verify_ssl=True,
+        )
+
+        assert client.config == config
+
+
+def test_init_with_cloud_id_and_url():
+    """Test that cloud_id takes precedence over URL for endpoint selection."""
+    with (
+        patch("mcp_atlassian.jira.client.Jira") as mock_jira,
+        patch("mcp_atlassian.jira.client.configure_ssl_verification"),
+    ):
+        config = JiraConfig(
+            url="https://test.atlassian.net",  # URL provided but cloud_id takes precedence
+            auth_type="basic",
+            username="test@example.com",
+            api_token="scoped_api_token",
+            cloud_id="test-cloud-id-12345",
+        )
+
+        client = JiraClient(config=config)
+
+        # Verify Jira was initialized with api.atlassian.com endpoint, not the URL
+        mock_jira.assert_called_once_with(
+            url="https://api.atlassian.com/ex/jira/test-cloud-id-12345",
+            username="test@example.com",
+            password="scoped_api_token",
+            cloud=True,
+            verify_ssl=True,
+        )

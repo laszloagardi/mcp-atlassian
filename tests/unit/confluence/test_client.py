@@ -266,3 +266,63 @@ def test_init_no_proxies(monkeypatch):
     )
     client = ConfluenceClient(config=config)
     assert mock_session.proxies == {}
+
+
+def test_init_with_cloud_id():
+    """Test initializing the client with scoped API token using cloud_id."""
+    with (
+        patch("mcp_atlassian.confluence.client.Confluence") as mock_confluence,
+        patch(
+            "mcp_atlassian.preprocessing.confluence.ConfluencePreprocessor"
+        ) as mock_preprocessor,
+        patch(
+            "mcp_atlassian.confluence.client.configure_ssl_verification"
+        ) as mock_configure_ssl,
+    ):
+        config = ConfluenceConfig(
+            url=None,  # URL not required with cloud_id
+            auth_type="basic",
+            username="test@example.com",
+            api_token="scoped_api_token",
+            cloud_id="test-cloud-id-12345",
+        )
+
+        client = ConfluenceClient(config=config)
+
+        # Verify Confluence was initialized with api.atlassian.com endpoint
+        mock_confluence.assert_called_once_with(
+            url="https://api.atlassian.com/ex/confluence/test-cloud-id-12345",
+            username="test@example.com",
+            password="scoped_api_token",
+            cloud=True,
+            verify_ssl=True,
+        )
+
+        assert client.config == config
+
+
+def test_init_with_cloud_id_and_url():
+    """Test that cloud_id takes precedence over URL for endpoint selection."""
+    with (
+        patch("mcp_atlassian.confluence.client.Confluence") as mock_confluence,
+        patch("mcp_atlassian.preprocessing.confluence.ConfluencePreprocessor"),
+        patch("mcp_atlassian.confluence.client.configure_ssl_verification"),
+    ):
+        config = ConfluenceConfig(
+            url="https://test.atlassian.net/wiki",  # URL provided but cloud_id takes precedence
+            auth_type="basic",
+            username="test@example.com",
+            api_token="scoped_api_token",
+            cloud_id="test-cloud-id-12345",
+        )
+
+        client = ConfluenceClient(config=config)
+
+        # Verify Confluence was initialized with api.atlassian.com endpoint, not the URL
+        mock_confluence.assert_called_once_with(
+            url="https://api.atlassian.com/ex/confluence/test-cloud-id-12345",
+            username="test@example.com",
+            password="scoped_api_token",
+            cloud=True,
+            verify_ssl=True,
+        )

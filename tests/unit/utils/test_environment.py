@@ -40,6 +40,13 @@ def env_scenarios():
             "JIRA_USERNAME": "user@company.com",
             "JIRA_API_TOKEN": "api_token",
         },
+        "scoped_api_token": {
+            "ATLASSIAN_CLOUD_ID": "cloud-id-12345",
+            "CONFLUENCE_USERNAME": "user@company.com",
+            "CONFLUENCE_API_TOKEN": "scoped_token",
+            "JIRA_USERNAME": "user@company.com",
+            "JIRA_API_TOKEN": "scoped_token",
+        },
         "pat_server": {
             "CONFLUENCE_URL": "https://confluence.company.com",
             "CONFLUENCE_PERSONAL_TOKEN": "pat_token",
@@ -67,6 +74,7 @@ def _assert_authentication_logs(caplog, auth_type, services):
     log_patterns = {
         "oauth": "OAuth 2.0 (3LO) authentication (Cloud-only features)",
         "cloud_basic": "Cloud Basic Authentication (API Token)",
+        "scoped_api_token": "Scoped API Token (via api.atlassian.com)",
         "server": "Server/Data Center authentication (PAT or Basic Auth)",
         "not_configured": "is not configured or required environment variables are missing",
     }
@@ -102,6 +110,7 @@ class TestGetAvailableServices:
         [
             ("oauth_cloud", True, True),
             ("basic_auth_cloud", True, True),
+            ("scoped_api_token", True, True),
             ("pat_server", True, True),
             ("basic_auth_server", True, True),
         ],
@@ -129,6 +138,10 @@ class TestGetAvailableServices:
             elif scenario == "basic_auth_cloud":
                 _assert_authentication_logs(
                     caplog, "cloud_basic", ["confluence", "jira"]
+                )
+            elif scenario == "scoped_api_token":
+                _assert_authentication_logs(
+                    caplog, "scoped_api_token", ["confluence", "jira"]
                 )
             elif scenario in ["pat_server", "basic_auth_server"]:
                 _assert_authentication_logs(caplog, "server", ["confluence", "jira"])
@@ -391,4 +404,104 @@ class TestGetAvailableServicesWithHeaders:
 
             _assert_service_availability(
                 result, confluence_expected=False, jira_expected=False
+            )
+
+
+class TestGetAvailableServicesWithCloudId:
+    """Test cases for get_available_services function with ATLASSIAN_CLOUD_ID."""
+
+    def test_cloud_id_without_url(self, caplog):
+        """Test that services are available with cloud_id and no URL."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["JIRA_USERNAME"] = "user@example.com"
+            os.environ["JIRA_API_TOKEN"] = "scoped_token"
+            os.environ["CONFLUENCE_USERNAME"] = "user@example.com"
+            os.environ["CONFLUENCE_API_TOKEN"] = "scoped_token"
+
+            result = get_available_services()
+
+            _assert_service_availability(
+                result, confluence_expected=True, jira_expected=True
+            )
+            _assert_authentication_logs(
+                caplog, "scoped_api_token", ["confluence", "jira"]
+            )
+
+    def test_cloud_id_with_url(self, caplog):
+        """Test that cloud_id takes precedence when both URL and cloud_id are set."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["JIRA_URL"] = "https://test.atlassian.net"
+            os.environ["JIRA_USERNAME"] = "user@example.com"
+            os.environ["JIRA_API_TOKEN"] = "scoped_token"
+
+            result = get_available_services()
+
+            assert result["jira"] is True
+            # Should log scoped API token, not cloud basic auth
+            assert "Scoped API Token" in caplog.text
+
+    def test_cloud_id_missing_username(self, caplog):
+        """Test that cloud_id alone without credentials doesn't enable services."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["JIRA_API_TOKEN"] = "scoped_token"
+            # Missing JIRA_USERNAME
+
+            result = get_available_services()
+
+            _assert_service_availability(
+                result, confluence_expected=False, jira_expected=False
+            )
+
+    def test_cloud_id_missing_token(self, caplog):
+        """Test that cloud_id alone without token doesn't enable services."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["JIRA_USERNAME"] = "user@example.com"
+            # Missing JIRA_API_TOKEN
+
+            result = get_available_services()
+
+            _assert_service_availability(
+                result, confluence_expected=False, jira_expected=False
+            )
+
+    def test_cloud_id_jira_only(self, caplog):
+        """Test that cloud_id works for Jira only when Confluence creds are missing."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["JIRA_USERNAME"] = "user@example.com"
+            os.environ["JIRA_API_TOKEN"] = "scoped_token"
+
+            result = get_available_services()
+
+            _assert_service_availability(
+                result, confluence_expected=False, jira_expected=True
+            )
+
+    def test_cloud_id_confluence_only(self, caplog):
+        """Test that cloud_id works for Confluence only when Jira creds are missing."""
+        with MockEnvironment.clean_env():
+            import os
+
+            os.environ["ATLASSIAN_CLOUD_ID"] = "test-cloud-id"
+            os.environ["CONFLUENCE_USERNAME"] = "user@example.com"
+            os.environ["CONFLUENCE_API_TOKEN"] = "scoped_token"
+
+            result = get_available_services()
+
+            _assert_service_availability(
+                result, confluence_expected=True, jira_expected=False
             )

@@ -69,17 +69,26 @@ class ConfluenceClient:
                 verify_ssl=self.config.ssl_verify,
             )
         else:  # basic auth
+            # Determine API URL - use api.atlassian.com for scoped tokens with cloud_id
+            if self.config.cloud_id:
+                api_url = (
+                    f"https://api.atlassian.com/ex/confluence/{self.config.cloud_id}"
+                )
+                logger.debug(f"Using scoped API token endpoint: {api_url}")
+            else:
+                api_url = self.config.url
+
             logger.debug(
                 f"Initializing Confluence client with Basic auth. "
-                f"URL: {self.config.url}, Username: {self.config.username}, "
+                f"URL: {api_url}, Username: {self.config.username}, "
                 f"API Token present: {bool(self.config.api_token)}, "
                 f"Is Cloud: {self.config.is_cloud}"
             )
             self.confluence = Confluence(
-                url=self.config.url,
+                url=api_url,
                 username=self.config.username,
                 password=self.config.api_token,  # API token is used as password
-                cloud=self.config.is_cloud,
+                cloud=True if self.config.cloud_id else self.config.is_cloud,
                 verify_ssl=self.config.ssl_verify,
             )
             logger.debug(

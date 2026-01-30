@@ -95,12 +95,13 @@ class JiraConfig:
     - Server/DC: personal access token or basic auth
     """
 
-    url: str  # Base URL for Jira
+    url: str | None  # Base URL for Jira (optional when using cloud_id)
     auth_type: Literal["basic", "pat", "oauth"]  # Authentication type
     username: str | None = None  # Email or username (Cloud)
     api_token: str | None = None  # API token (Cloud)
     personal_token: str | None = None  # Personal access token (Server/DC)
     oauth_config: OAuthConfig | BYOAccessTokenOAuthConfig | None = None
+    cloud_id: str | None = None  # Cloud ID for scoped API tokens
     ssl_verify: bool = True  # Whether to verify SSL certificates
     projects_filter: str | None = None  # List of project keys to filter searches
     http_proxy: str | None = None  # HTTP proxy URL
@@ -133,6 +134,10 @@ class JiraConfig:
             # OAuth with cloud_id uses api.atlassian.com which is always Cloud
             return True
 
+        # Scoped API token mode: cloud_id with basic auth uses api.atlassian.com
+        if self.auth_type == "basic" and self.cloud_id:
+            return True
+
         # For other auth types, check the URL
         return is_atlassian_cloud_url(self.url) if self.url else False
 
@@ -156,8 +161,11 @@ class JiraConfig:
             ValueError: If required environment variables are missing or invalid
         """
         url = os.getenv("JIRA_URL")
-        if not url and not os.getenv("ATLASSIAN_OAUTH_ENABLE"):
-            error_msg = "Missing required JIRA_URL environment variable"
+        cloud_id = os.getenv("ATLASSIAN_CLOUD_ID")
+
+        # URL is required unless using OAuth or scoped API token (cloud_id)
+        if not url and not os.getenv("ATLASSIAN_OAUTH_ENABLE") and not cloud_id:
+            error_msg = "Missing required JIRA_URL environment variable (or set ATLASSIAN_CLOUD_ID for scoped API tokens)"
             raise ValueError(error_msg)
 
         # Determine authentication type based on available environment variables
@@ -170,7 +178,10 @@ class JiraConfig:
         auth_type = None
 
         # Use the shared utility function directly
-        is_cloud = is_atlassian_cloud_url(url)
+        # cloud_id with basic auth credentials is treated as cloud
+        is_cloud = is_atlassian_cloud_url(url) or (
+            cloud_id and username and api_token
+        )
 
         if is_cloud:
             # Cloud: OAuth takes priority, then basic auth
@@ -230,6 +241,7 @@ class JiraConfig:
             api_token=api_token,
             personal_token=personal_token,
             oauth_config=oauth_config,
+            cloud_id=cloud_id,
             ssl_verify=ssl_verify,
             projects_filter=projects_filter,
             http_proxy=http_proxy,

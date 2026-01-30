@@ -13,10 +13,12 @@ def get_available_services(
 ) -> dict[str, bool | None]:
     """Determine which services are available based on environment variables and optional headers."""
     headers = headers or {}
+    cloud_id = os.getenv("ATLASSIAN_CLOUD_ID")
+
     confluence_url = os.getenv("CONFLUENCE_URL")
     confluence_is_setup = False
-    if confluence_url:
-        is_cloud = is_atlassian_cloud_url(confluence_url)
+    if confluence_url or cloud_id:
+        is_cloud = is_atlassian_cloud_url(confluence_url) or bool(cloud_id)
 
         # OAuth check (highest precedence, applies to Cloud)
         if all(
@@ -45,6 +47,15 @@ def get_available_services(
                 "Using Confluence OAuth 2.0 (3LO) authentication (Cloud-only features) "
                 "with provided access token"
             )
+        elif cloud_id and all(
+            [
+                os.getenv("CONFLUENCE_USERNAME"),
+                os.getenv("CONFLUENCE_API_TOKEN"),
+            ]
+        ):
+            # Scoped API token with cloud_id
+            confluence_is_setup = True
+            logger.info("Using Confluence Scoped API Token (via api.atlassian.com)")
         elif is_cloud:  # Cloud non-OAuth
             if all(
                 [
@@ -78,8 +89,8 @@ def get_available_services(
 
     jira_url = os.getenv("JIRA_URL")
     jira_is_setup = False
-    if jira_url:
-        is_cloud = is_atlassian_cloud_url(jira_url)
+    if jira_url or cloud_id:
+        is_cloud = is_atlassian_cloud_url(jira_url) or bool(cloud_id)
         if all(
             [
                 os.getenv("ATLASSIAN_OAUTH_CLIENT_ID"),
@@ -104,6 +115,15 @@ def get_available_services(
                 "Using Jira OAuth 2.0 (3LO) authentication (Cloud-only features) "
                 "with provided access token"
             )
+        elif cloud_id and all(
+            [
+                os.getenv("JIRA_USERNAME"),
+                os.getenv("JIRA_API_TOKEN"),
+            ]
+        ):
+            # Scoped API token with cloud_id
+            jira_is_setup = True
+            logger.info("Using Jira Scoped API Token (via api.atlassian.com)")
         elif is_cloud:  # Cloud non-OAuth
             if all(
                 [
